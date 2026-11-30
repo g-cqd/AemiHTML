@@ -13,13 +13,13 @@ let strictSettings: [SwiftSetting] = [
 let kernelSettings: [SwiftSetting] = strictSettings + [.strictMemorySafety()]
 
 let aemiDependency: Package.Dependency = .package(
-    url: "https://github.com/Aemi-Studio/aemi.git",
-    revision: "4a09fe9f7d8a0d3d3b0b406456e842eb7064a654"
+    url: "https://github.com/g-cqd/Aemi.git",
+    revision: "3086356640a9d5128a5fb460058c84c8ef1e7530"
 )
 
 let markdownDependency: Package.Dependency = .package(
     url: "https://github.com/g-cqd/AemiMarkdown.git",
-    revision: "87b9ce340423f4a457357e6a19a84c089237732e"
+    revision: "9aaad90577820e9afaf794deb6073156081b0fbc"
 )
 
 let isDev = Context.environment["AEMIHTML_DEV"] != nil
@@ -33,15 +33,15 @@ var package = Package(
         .target(
             name: "AemiHTML",
             dependencies: [
-                .product(name: "AemiKernel", package: "aemi"),
-                .product(name: "AemiKernels", package: "aemi")
+                .product(name: "AemiKernel", package: "Aemi"),
+                .product(name: "AemiKernels", package: "Aemi")
             ],
             swiftSettings: kernelSettings
         ),
         .testTarget(
             name: "AemiHTMLTests",
             dependencies: [
-                "AemiHTML", .product(name: "AemiTestKit", package: "aemi"),
+                "AemiHTML", .product(name: "AemiTestKit", package: "Aemi"),
                 .product(name: "AemiMarkdown", package: "AemiMarkdown")
             ],
             swiftSettings: strictSettings

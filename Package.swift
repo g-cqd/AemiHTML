@@ -19,7 +19,7 @@ let aemiDependency: Package.Dependency = .package(
 
 let markdownDependency: Package.Dependency = .package(
     url: "https://github.com/g-cqd/AemiMarkdown.git",
-    revision: "731cff16422150f5cf72f8888bc9606ce918a469"
+    revision: "3ec6b1efbc218169cf30502de48ba1f12460c6f0"
 )
 
 let isDev = Context.environment["AEMIHTML_DEV"] != nil

@@ -1,3 +1,4 @@
+internal import AemiHTMLEntities
 internal import AemiKernel
 internal import AemiKernels
 

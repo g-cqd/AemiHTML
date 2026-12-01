@@ -3,8 +3,8 @@
 // One key per line as the spec writes it, without the `&`: the name (ending in `;`, or one of the 106 legacy names that do not), then its code points in hex, sorted by name bytes.
 
 extension EntityTable {
-    static let count = 2231
-    static let longestName = 32
+    public static let count = 2231
+    public static let longestName = 32
 
     static let data: StaticString = """
         AElig c6

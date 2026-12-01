@@ -27,12 +27,17 @@ let isDev = Context.environment["AEMIHTML_DEV"] != nil
 var package = Package(
     name: "AemiHTML",
     platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
-    products: [.library(name: "AemiHTML", targets: ["AemiHTML"])],
+    products: [
+        .library(name: "AemiHTML", targets: ["AemiHTML"]),
+        .library(name: "AemiHTMLEntities", targets: ["AemiHTMLEntities"])
+    ],
     dependencies: [aemiDependency, markdownDependency],
     targets: [
+        .target(name: "AemiHTMLEntities", swiftSettings: kernelSettings),
         .target(
             name: "AemiHTML",
             dependencies: [
+                "AemiHTMLEntities",
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "AemiKernels", package: "Aemi")
             ],

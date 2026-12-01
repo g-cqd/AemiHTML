@@ -14,12 +14,12 @@ let kernelSettings: [SwiftSetting] = strictSettings + [.strictMemorySafety()]
 
 let aemiDependency: Package.Dependency = .package(
     url: "https://github.com/g-cqd/Aemi.git",
-    revision: "cc43d16f858ec46e56cebfdd16f782ba773577e6"
+    revision: "3fe29ff30e77d8e0e98e6ff45b72f46a21673220"
 )
 
 let markdownDependency: Package.Dependency = .package(
     url: "https://github.com/g-cqd/AemiMarkdown.git",
-    revision: "f1c8941d9e995b1d17edd9b828853922ddb802c7"
+    revision: "014e296d4f28cb6cf0514b77b64d69e9f567b282"
 )
 
 let isDev = Context.environment["AEMIHTML_DEV"] != nil

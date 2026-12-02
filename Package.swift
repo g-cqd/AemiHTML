@@ -17,23 +17,22 @@ let aemiDependency: Package.Dependency = .package(
     revision: "1bd9267f1c39dc1cb8b40dd0dd5360d02c4c331b"
 )
 
-let markdownDependency: Package.Dependency = .package(
-    url: "https://github.com/g-cqd/AemiMarkdown.git",
-    revision: "d73084371f2fc8bf441347ed3b25c3010e7f1115"
-)
-
 let isDev = Context.environment["AEMIHTML_DEV"] != nil
 
 var package = Package(
     name: "AemiHTML",
     platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
-    products: [.library(name: "AemiHTML", targets: ["AemiHTML"])],
-    dependencies: [aemiDependency, markdownDependency],
+    products: [
+        .library(name: "AemiHTML", targets: ["AemiHTML"]),
+        .library(name: "AemiHTMLEntities", targets: ["AemiHTMLEntities"])
+    ],
+    dependencies: [aemiDependency],
     targets: [
+        .target(name: "AemiHTMLEntities", swiftSettings: kernelSettings),
         .target(
             name: "AemiHTML",
             dependencies: [
-                .product(name: "AemiHTMLEntities", package: "AemiMarkdown"),
+                "AemiHTMLEntities",
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "AemiKernels", package: "Aemi")
             ],
@@ -42,9 +41,9 @@ var package = Package(
         .testTarget(
             name: "AemiHTMLTests",
             dependencies: [
-                "AemiHTML", .product(name: "AemiTestKit", package: "Aemi"),
-                .product(name: "AemiHTMLEntities", package: "AemiMarkdown"),
-                .product(name: "AemiMarkdown", package: "AemiMarkdown")
+                "AemiHTML",
+                "AemiHTMLEntities",
+                .product(name: "AemiTestKit", package: "Aemi")
             ],
             swiftSettings: strictSettings
         )

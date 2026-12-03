@@ -8,17 +8,29 @@ extension HTMLExtractor {
     /// A page of parallel blocks (a home page of promotions) has no one element that is the content, and the densest of them would stand for a fraction of it: a pick that holds less than `minimumShare` of the page's text that is not a link is not taken, and the answer is nil (the caller keeps the `body`).
     ///
     /// One pass over the preorder view, prefix sums, and one look at each candidate: linear in the size of the document. Nil when no element has `minimumText` bytes of text, or none holds `minimumShare` of the page's.
+    /// Scoring strategy for ``densestContainer(in:dropsHiddenContent:minimumText:minimumShare:strategy:)``.
+    public enum ContentDensityStrategy: Sendable, Equatable {
+        /// Single-pass non-link density `(T - L) * (1 - L / T)` (default).
+        case linkDensity
+        /// Composite Text Density (CETD — Sun, Song & Liao, SIGIR 2011): combines per-tag prose
+        /// density `T / max(1, tags)` with non-link proportion `(T - L) / T`, distinguishing dense
+        /// article prose from heavily nested widget/comment markup in O(N).
+        case compositeTextDensity
+    }
+
     public static func densestContainer(
         in document: HTMLDocument,
         dropsHiddenContent: Bool = true,
         minimumText: Int = 200,
-        minimumShare: Double = 0.5
+        minimumShare: Double = 0.5,
+        strategy: ContentDensityStrategy = .linkDensity
     ) -> HTMLDocument.Node? {
         let view = document.preorder()
         let count = view.count
-        // Prefix sums of the text bytes, and of those inside links, over the positions of the view.
+        // Prefix sums of text bytes, linked text bytes, and element tags over the preorder view.
         var text = [Int](repeating: 0, count: count + 1)
         var linked = [Int](repeating: 0, count: count + 1)
+        var tags = [Int](repeating: 0, count: count + 1)
         var linkEnd = 0
         var index = 0
         var skipped = [Bool](repeating: false, count: count)
@@ -27,11 +39,11 @@ extension HTMLExtractor {
             switch document.kind(node) {
                 case .element:
                     if document.isDropped(node, hidden: dropsHiddenContent) {
-                        // Everything under it counts for nothing: the sums are carried over its whole subtree.
                         let end = Int(view.subtreeEnd[index])
                         for skip in index ..< end {
                             text[skip + 1] = text[skip]
                             linked[skip + 1] = linked[skip]
+                            tags[skip + 1] = tags[skip]
                             skipped[skip] = true
                         }
                         index = end
@@ -42,13 +54,16 @@ extension HTMLExtractor {
                     }
                     text[index + 1] = text[index]
                     linked[index + 1] = linked[index]
+                    tags[index + 1] = tags[index] + 1
                 case .text:
                     let length = document.data(node).count
                     text[index + 1] = text[index] + length
                     linked[index + 1] = linked[index] + (index < linkEnd ? length : 0)
+                    tags[index + 1] = tags[index]
                 default:
                     text[index + 1] = text[index]
                     linked[index + 1] = linked[index]
+                    tags[index + 1] = tags[index]
             }
             index += 1
         }
@@ -59,7 +74,16 @@ extension HTMLExtractor {
             let total = text[end] - text[position]
             guard total >= minimumText else { continue }
             let links = linked[end] - linked[position]
-            let score = Double(total - links) * (1 - Double(links) / Double(total))
+            let nonLink = Double(total - links)
+            let nonLinkRatio = 1.0 - Double(links) / Double(total)
+            let score: Double
+            switch strategy {
+                case .linkDensity:
+                    score = nonLink * nonLinkRatio
+                case .compositeTextDensity:
+                    let tagCount = Double(Swift.max(1, tags[end] - tags[position]))
+                    score = nonLink * nonLinkRatio * (Double(total) / tagCount)
+            }
             scores.append((position, score, total))
             best = Swift.max(best, score)
         }

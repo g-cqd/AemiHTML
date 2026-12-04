@@ -23,6 +23,19 @@ for chunk in chunks {
 let streamed = parser.finish()
 ```
 
+### AemiXML
+
+`AemiXML` reads XML 1.0 in UTF-8 without Foundation: a pull reader of events, and a tree for small documents (test reports,
+Xcode schemes). It refuses a document type declaration by default (`skipsDoctype` skips one unread), so no entity is ever
+declared or expanded, and bounds nesting and attributes. It shares no code with the HTML parser.
+
+```swift
+import AemiXML
+
+let report = try XMLTree(parsing: bytes)
+let failures = report.descendants().filter { $0.element.name == "failure" }.count
+```
+
 ## Requirements
 
 - Swift 6.4+ (Swift 6 language mode)

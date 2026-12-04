@@ -24,7 +24,8 @@ var package = Package(
     platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         .library(name: "AemiHTML", targets: ["AemiHTML"]),
-        .library(name: "AemiHTMLEntities", targets: ["AemiHTMLEntities"])
+        .library(name: "AemiHTMLEntities", targets: ["AemiHTMLEntities"]),
+        .library(name: "AemiXML", targets: ["AemiXML"])
     ],
     dependencies: [aemiDependency],
     targets: [
@@ -38,6 +39,8 @@ var package = Package(
             ],
             swiftSettings: kernelSettings
         ),
+        .target(name: "AemiXML", swiftSettings: kernelSettings),
+        .testTarget(name: "AemiXMLTests", dependencies: ["AemiXML"], swiftSettings: strictSettings),
         .testTarget(
             name: "AemiHTMLTests",
             dependencies: [

@@ -14,7 +14,7 @@ let kernelSettings: [SwiftSetting] = strictSettings + [.strictMemorySafety()]
 
 let aemiDependency: Package.Dependency = .package(
     url: "https://github.com/g-cqd/Aemi.git",
-    revision: "2929dafcee8a1077c5bb1330d23c5083e45d3939"
+    revision: "59d3fe182e2cb5405a5fa95ede17e26d0a62cc0e"
 )
 
 let isDev = Context.environment["AEMIHTML_DEV"] != nil

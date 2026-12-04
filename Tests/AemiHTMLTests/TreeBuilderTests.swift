@@ -63,13 +63,21 @@ struct TreeBuilderTests {
             "<select><option>", "<template>", "<li>",
             "<font color=red><p>x", "<div><b x=1></div>"
         ]
-        for pattern in patterns {
-            let html = Array(String(repeating: pattern, count: 20_000).utf8)
+        // Growth, not wall time: a sanitizer or a busy runner slows both sizes alike (the thread sanitizer made
+        // `<div>` x 20 000 take 33 s against a 30 s budget), while a quadratic step would make four times the
+        // input take sixteen times as long. The slack keeps millisecond timings from tripping the ratio.
+        func parseTime(_ pattern: String, _ count: Int) -> Duration {
+            let html = Array(String(repeating: pattern, count: count).utf8)
             let start = ContinuousClock.now
             let document = HTMLParser.parse(html)
-            let seconds = ContinuousClock.now - start
-            #expect(seconds < .seconds(30), "\(pattern): \(seconds)")
-            #expect(document.nodeCount > 1)
+            let elapsed = ContinuousClock.now - start
+            #expect(document.nodeCount > 1, "\(pattern) x \(count)")
+            return elapsed
+        }
+        for pattern in patterns {
+            let small = parseTime(pattern, 5000)
+            let large = parseTime(pattern, 20_000)
+            #expect(large < small * 8 + .milliseconds(50), "\(pattern): 5000 in \(small), 20 000 in \(large)")
         }
     }
 

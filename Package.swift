@@ -39,7 +39,11 @@ var package = Package(
             ],
             swiftSettings: kernelSettings
         ),
-        .target(name: "AemiXML", swiftSettings: kernelSettings),
+        .target(
+            name: "AemiXML",
+            dependencies: [.product(name: "AemiKernel", package: "Aemi")],
+            swiftSettings: kernelSettings
+        ),
         .testTarget(name: "AemiXMLTests", dependencies: ["AemiXML"], swiftSettings: strictSettings),
         .testTarget(
             name: "AemiHTMLTests",

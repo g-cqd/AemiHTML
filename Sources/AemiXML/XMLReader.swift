@@ -1,3 +1,5 @@
+internal import AemiKernel
+
 /// A pull reader of XML 1.0 in UTF-8: each call to ``next()`` returns the next event of a well-formed document, or throws
 /// at the first place it is not.
 ///
@@ -32,6 +34,7 @@ public struct XMLReader: Sendable {
     /// The names of the open elements, innermost last.
     var open: [ArraySlice<UInt8>] = []
     var sawRoot = false
+    var validatedSource = false
     /// The end of an empty-element tag just read, owed before the next event.
     var pendingEnd: ArraySlice<UInt8>?
 
@@ -44,6 +47,10 @@ public struct XMLReader: Sendable {
 
     /// The next event, or nil at the end of a well-formed document.
     public mutating func next() throws(XMLError) -> XMLEvent? {
+        if !validatedSource {
+            validatedSource = true
+            try validateXML10Source()
+        }
         if let name = pendingEnd {
             pendingEnd = nil
             return try close(name)
@@ -187,6 +194,11 @@ public struct XMLReader: Sendable {
         else {
             throw XMLError(.misplacedDeclaration, at: start)
         }
+        if let version = Self.pseudoAttribute("version", in: data) {
+            guard version.elementsEqual("1.0".utf8) else {
+                throw XMLError(.expected("XML version 1.0"), at: start)
+            }
+        }
         if let encoding = Self.pseudoAttribute("encoding", in: data) {
             let name = encoding.map { $0 | 0x20 }
             guard name.elementsEqual("utf-8".utf8) || name.elementsEqual("utf8".utf8) else {
@@ -217,5 +229,36 @@ public struct XMLReader: Sendable {
             }
         }
         throw XMLError(.unterminated("document type declaration"), at: start)
+    }
+}
+
+extension XMLReader {
+    /// Validates the entire raw source once for UTF-8 well-formedness and XML 1.0 (5th ed.) §2.2 `Char`
+    /// (`#x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]`).
+    private func validateXML10Source() throws(XMLError) {
+        try source.withUnsafeBufferPointer { buf throws(XMLError) in
+            guard let p = buf.baseAddress else { return }
+            let n = buf.count
+            var j = index
+            while j < n {
+                let b = unsafe p[j]
+                if b < 0x80 {
+                    if b < 0x20, b != 0x09, b != 0x0A, b != 0x0D {
+                        throw XMLError(.expected("legal XML 1.0 character"), at: j)
+                    }
+                    j &+= 1
+                } else {
+                    guard let length = unsafe UTF8Validation.sequenceLength(p, j, n) else {
+                        throw XMLError(.expected("valid UTF-8"), at: j)
+                    }
+                    // XML 1.0 §2.2 forbids U+FFFE (EF BF BE) and U+FFFF (EF BF BF); surrogates are
+                    // already rejected by `UTF8Validation.sequenceLength`.
+                    if length == 3, unsafe p[j] == 0xEF, unsafe p[j &+ 1] == 0xBF, unsafe p[j &+ 2] >= 0xBE {
+                        throw XMLError(.expected("legal XML 1.0 character"), at: j)
+                    }
+                    j &+= length
+                }
+            }
+        }
     }
 }

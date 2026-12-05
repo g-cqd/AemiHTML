@@ -1,3 +1,4 @@
+internal import AemiKernel
 /// The `selectedcontent` element (HTML Standard 4.10.x, "update a select's descendant selectedcontent elements"): in a `select` without `multiple`, an enabled `selectedcontent` holds a copy of the children of the select's selected option.
 ///
 /// The standard does it as options are popped and attributes change; a parse that is over has one outcome, which this computes once, at the end: the selected option of each such `select` is the last with a `selected` attribute or, with none and a display size of 1, the first that

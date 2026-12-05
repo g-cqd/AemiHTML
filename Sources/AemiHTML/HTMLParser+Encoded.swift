@@ -1,3 +1,4 @@
+internal import AemiKernel
 extension HTMLParser {
     /// Parses a document from the bytes of a file or a response, in whatever encoding it is in: the encoding is found by the standard's sniffing (a byte order mark, then `transportEncoding`, then a prescan for a `meta`, then UTF-8 or windows-1252 by the bytes),
     /// the bytes are decoded to UTF-8, and the result is parsed. `HTMLDocument.encoding` says which was used.

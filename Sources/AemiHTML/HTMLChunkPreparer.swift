@@ -1,3 +1,4 @@
+internal import AemiKernel
 /// What `HTMLTokenizer.prepared(_:)` does to a whole input, done to pieces of it: the byte order mark dropped, ill-formed UTF-8 repaired, line endings normalized. The pieces are cut anywhere, so what cannot be settled yet waits for the next one: the start of a
 /// multi-byte sequence at the end, a CR (which may be the first half of a CR LF), and the first bytes of the stream while a byte order mark is still possible. The bytes returned, concatenated, are exactly what `prepared` makes of the pieces joined.
 struct HTMLChunkPreparer {

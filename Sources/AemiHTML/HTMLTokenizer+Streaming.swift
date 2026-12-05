@@ -1,3 +1,4 @@
+internal import AemiKernel
 /// A tokenizer that is given its input a piece at a time (`HTMLStreamParser`). The tokens are the ones the whole input would make, however it is cut; the way it is done is the simplest that is sure of it:
 ///
 /// - at the start of every token, in a text state, the tokenizer notes where it is (`mark`);

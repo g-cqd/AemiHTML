@@ -1,3 +1,4 @@
+internal import AemiKernel
 /// The parse errors the tree builder finds (WHATWG HTML 13.2.6): a token that the current insertion mode does not allow, an element that was left open, content that had to be moved.
 ///
 /// The standard says "this is a parse error" at about a hundred places in tree construction but gives them no codes, unlike the tokenizer's (`HTMLParseError`). These are classes of those

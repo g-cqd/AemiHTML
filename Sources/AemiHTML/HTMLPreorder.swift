@@ -1,3 +1,4 @@
+internal import AemiKernel
 /// The nodes of a document in document order, as flat arrays: for each, where its subtree ends and how deep it is.
 ///
 /// The arena links nodes (parent, first child, next sibling), which suits building and walking one subtree. A question about many subtrees (how much text is under each element, how much of it is in links) is a walk per subtree there, and

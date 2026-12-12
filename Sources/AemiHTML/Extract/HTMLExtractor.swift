@@ -1,4 +1,4 @@
-/// Extraction of a page's content (ADHTML's `HTMLDocument.extract`, rebuilt on `HTMLDocument`): the title, the description, and the content cut into sections, as Markdown or plain text.
+/// Extraction of a page's content (AemiHTML's `HTMLDocument.extract`, rebuilt on `HTMLDocument`): the title, the description, and the content cut into sections, as Markdown or plain text.
 ///
 /// ```swift
 /// let page = HTMLExtractor.extract(Array(html.utf8))

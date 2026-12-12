@@ -1,10 +1,10 @@
 # 0001: A tokenizer and tree builder on flat arrays, driven together, and an extractor on the tree
 
-**Status:** accepted (2026-11-05). Promotes ADHTML's `Parse/` (archived 2026-10-22; ask roadmap 0139) to Aemi's standards. ADHTML's source was found on a second machine after this package had been started; what follows says what was kept from it and what was changed, from reading it.
+**Status:** accepted (2026-11-05). Promotes AemiHTML's `Parse/` (archived 2026-10-22; ask roadmap 0139) to Aemi's standards. AemiHTML's source was found on a second machine after this package had been started; what follows says what was kept from it and what was changed, from reading it.
 
 ## Context
 
-ADHTML was a server-side rendering engine; its parser, about 1,300 lines, was ported from a crawler. It had a byte tokenizer that wrote a tape (a pragmatic one: no RCDATA, RAWTEXT or script data states), a tree builder that was "a pragmatic subset" of the standard
+AemiHTML was a server-side rendering engine; its parser, about 1,300 lines, was ported from a crawler. It had a byte tokenizer that wrote a tape (a pragmatic one: no RCDATA, RAWTEXT or script data states), a tree builder that was "a pragmatic subset" of the standard
 (implied end tags and void elements, no insertion modes, no adoption agency, no tables), a recursive `indirect enum` DOM whose depth was cut at 128 so that its recursive walkers could not overflow, and extractors (`plainText`, `markdown`, `extract`) that walked that tree by recursion and
 lost structure (nested lists flattened into one line, tables run together, a code block's language dropped, text not escaped, links inside emphasis flattened to text, every `<header>` removed, hidden text kept).
 
@@ -20,10 +20,10 @@ lost structure (nested lists flattened into one line, tables run together, a cod
 4. **No recursion, bounded work.** Every algorithm is a loop over the explicit stack of open elements and list of active formatting elements; walks of the document are enter/exit events produced from parent and sibling links, with no stack of their own. The stack's depth is bounded (default 512,
    as browsers bound theirs): past it an element is inserted and not opened, and the list of active formatting elements is bounded the same way, which keeps reconstruction linear. Both bounds are deviations from the standard, for documents that nest hundreds deep; the hostile-document tests state them.
 5. **Extraction is a pass over the tree, not a second parser.** `HTMLExtractor` finds the title (`og:title`, `<title>`, the first `h1`), the description, the content container (an explicit selector, else `main`, `article`, `[role=main]`, `.content`, `#content`, `#contents`, each only if it holds a fifth of the page's text), and cuts the content
-   at `h2` (`h3` if none) into sections, as ADHTML's did; and writes Markdown or plain text. **Changed from ADHTML, on purpose:** nested lists stay nested; tables are tables; a code block carries its language and its fence is longer than any backticks in it; text is escaped where it would be Markdown (checked
+   at `h2` (`h3` if none) into sections, as AemiHTML's did; and writes Markdown or plain text. **Changed from AemiHTML, on purpose:** nested lists stay nested; tables are tables; a code block carries its language and its fence is longer than any backticks in it; text is escaped where it would be Markdown (checked
    by reading the output back with AemiMarkdown); inline marks open at the first word and close at the last, so no delimiter has a space inside it; headings split sections at any depth; a page's `header` and `footer` go but an article's stay; what a reader cannot see (`hidden`, `aria-hidden`, inline `display:none`)
    is dropped, because the output is read by a model and hidden text is where a page puts instructions for it; links keep only http, https, mailto, tel, fragments and relative references.
-6. **Dropped from ADHTML:** the recursive `HTMLNode`, the regex-era `MarkdownNormalize` (replaced by the writer's own line model), the `[Unicode.Scalar]` oracle tokenizer (html5lib's tests and html5ever are the oracle now), and everything that was a server-side rendering engine.
+6. **Dropped from AemiHTML:** the recursive `HTMLNode`, the regex-era `MarkdownNormalize` (replaced by the writer's own line model), the `[Unicode.Scalar]` oracle tokenizer (html5lib's tests and html5ever are the oracle now), and everything that was a server-side rendering engine.
 
 ## Consequences
 

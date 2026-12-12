@@ -2,7 +2,7 @@ import Testing
 
 @testable import AemiHTML
 
-/// The behaviour of ADHTML's extraction suite, on the new engine, and the cases it got wrong (each marked "was").
+/// The behaviour of AemiHTML's extraction suite, on the new engine, and the cases it got wrong (each marked "was").
 @Suite("Extraction to Markdown and plain text")
 struct ExtractTests {
     private func markdown(_ html: String, _ configure: (inout HTMLExtractOptions) -> Void = { _ in }) -> String {

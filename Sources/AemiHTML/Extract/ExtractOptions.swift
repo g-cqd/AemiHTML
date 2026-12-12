@@ -1,4 +1,4 @@
-/// What an extraction produces and how (the contract of ADHTML's `HTMLDocument.extract`, rebuilt on the arena).
+/// What an extraction produces and how (the contract of AemiHTML's `HTMLDocument.extract`, rebuilt on the arena).
 public struct HTMLExtractOptions: Sendable {
     public init() {}
 

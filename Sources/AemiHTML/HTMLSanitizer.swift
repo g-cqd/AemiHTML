@@ -35,22 +35,17 @@ public enum HTMLSanitizer {
 
         /// Safe HTML5 prose/article allowlist (blocks scripts, styles, iframes, forms, SVG/MathML, and event handlers).
         public static let standard = Policy(
-            allowedElements: [
-                "a", "abbr", "article", "aside", "b", "bdi", "bdo", "blockquote", "br", "caption",
-                "cite", "code", "col", "colgroup", "data", "dd", "del", "details", "dfn", "div",
-                "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5",
-                "h6", "header", "hr", "i", "img", "ins", "kbd", "li", "main", "mark", "nav", "ol",
-                "p", "picture", "pre", "q", "rp", "rt", "ruby", "s", "samp", "section", "small",
-                "source", "span", "strong", "sub", "summary", "sup", "table", "tbody", "td",
-                "tfoot", "th", "thead", "time", "tr", "u", "ul", "var", "wbr"
-            ],
-            dropSubtreeElements: [
-                "script", "style", "iframe", "object", "embed", "applet", "noscript",
-                "template", "textarea", "title", "xmp", "noembed", "noframes", "svg", "math"
-            ],
-            globalAttributes: [
-                "id", "class", "title", "lang", "dir", "role", "tabindex", "hidden"
-            ],
+            allowedElements: Set(
+                "a abbr article aside b bdi bdo blockquote br caption cite code col colgroup data dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img ins kbd li main mark nav ol p picture pre q rp rt ruby s samp section small source span strong sub summary sup table tbody td tfoot th thead time tr u ul var wbr"
+                    .split(separator: " ").map(String.init)
+            ),
+            dropSubtreeElements: Set(
+                "script style iframe object embed applet noscript template textarea title xmp noembed noframes svg math"
+                    .split(separator: " ").map(String.init)
+            ),
+            globalAttributes: Set(
+                "id class title lang dir role tabindex hidden".split(separator: " ").map(String.init)
+            ),
             elementAttributes: [
                 "a": ["href", "rel", "target", "hreflang", "download"],
                 "img": ["src", "srcset", "sizes", "alt", "width", "height", "loading", "decoding"],
@@ -71,9 +66,9 @@ public enum HTMLSanitizer {
         )
     }
 
-    private static let voidElements: Set<String> = [
-        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"
-    ]
+    private static let voidElements: Set<String> = Set(
+        "area base br col embed hr img input link meta source track wbr".split(separator: " ").map(String.init)
+    )
     private static let urlAttributes: Set<String> = ["href", "src", "cite", "action", "formaction"]
 
     /// Sanitizes an HTML fragment string and returns mXSS-safe serialized HTML.

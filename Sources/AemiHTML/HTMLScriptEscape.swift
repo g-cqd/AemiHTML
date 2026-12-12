@@ -4,48 +4,33 @@ internal import AemiKernels
 /// WHATWG HTML5 §13.2.5.17–13.2.5.32 raw-text & script-data escaping helpers accelerated by
 /// `AemiKernels.firstIndexOfByte` (vectorized jump directly to `<`).
 public enum HTMLScriptEscape {
+    private struct TagRule {
+        let lowerPattern: [UInt8]
+        let prefix: StaticString
+        let tailOffset: Int
+    }
+
+    private static let scriptRules: [TagRule] = [
+        TagRule(lowerPattern: [60, 47, 115, 99, 114, 105, 112, 116], prefix: "\\u003C\\/", tailOffset: 2),
+        TagRule(lowerPattern: [60, 115, 99, 114, 105, 112, 116], prefix: "\\u003C", tailOffset: 1),
+        TagRule(lowerPattern: [60, 33, 45, 45], prefix: "\\u003C!--", tailOffset: 4)
+    ]
+
+    private static let styleRules: [TagRule] = [
+        TagRule(lowerPattern: [60, 47, 115, 116, 121, 108, 101], prefix: "<\\/", tailOffset: 2)
+    ]
+
     /// Escapes `<!--`, `<script`, and `</script` (ASCII case-insensitive) inside inline JS.
     public static func escapeScript(_ source: String) -> String {
-        escapeRawText(source, extraCapacity: 16) { bytes, i, sink in
-            if matchesASCII(bytes, at: i, pattern: [60, 47, 115, 99, 114, 105, 112, 116]) {
-                sink.append("\\u003C\\/")
-                appendSlice(bytes, range: (i + 2) ..< (i + 8), into: &sink)
-                return 8
-            }
-            if matchesASCII(bytes, at: i, pattern: [60, 115, 99, 114, 105, 112, 116]) {
-                sink.append("\\u003C")
-                appendSlice(bytes, range: (i + 1) ..< (i + 7), into: &sink)
-                return 7
-            }
-            if matchesASCII(bytes, at: i, pattern: [60, 33, 45, 45]) {
-                sink.append("\\u003C!--")
-                return 4
-            }
-            return 0
-        }
+        escapeRawText(source, rules: scriptRules, extraCapacity: 16)
     }
 
     /// Escapes `</style` (ASCII case-insensitive) inside inline `<style>` raw text.
     public static func escapeStyle(_ css: String) -> String {
-        escapeRawText(css, extraCapacity: 8) { bytes, i, sink in
-            if matchesASCII(bytes, at: i, pattern: [60, 47, 115, 116, 121, 108, 101]) {
-                sink.append("<\\/")
-                appendSlice(bytes, range: (i + 2) ..< (i + 7), into: &sink)
-                return 7
-            }
-            return 0
-        }
+        escapeRawText(css, rules: styleRules, extraCapacity: 8)
     }
 
-    private static func appendSlice(_ bytes: [UInt8], range: Range<Int>, into sink: inout ByteSink) {
-        bytes[range].withUnsafeBufferPointer { buf in unsafe sink.append(buf) }
-    }
-
-    private static func escapeRawText(
-        _ source: String,
-        extraCapacity: Int,
-        handleTag: ([UInt8], Int, inout ByteSink) -> Int
-    ) -> String {
+    private static func escapeRawText(_ source: String, rules: [TagRule], extraCapacity: Int) -> String {
         var copy = source
         let needsEscape: Bool = copy.withUTF8 { buf in
             guard let base = buf.baseAddress, !buf.isEmpty else { return false }
@@ -66,10 +51,20 @@ public enum HTMLScriptEscape {
                     i += hit
                 }
                 guard i < n else { break }
-                let consumed = handleTag(bytes, i, &sink)
-                if consumed > 0 {
-                    i += consumed
-                } else {
+                var matched = false
+                for rule in rules where matchesASCII(bytes, at: i, pattern: rule.lowerPattern) {
+                    sink.append(rule.prefix)
+                    let tailCount = rule.lowerPattern.count - rule.tailOffset
+                    if tailCount > 0 {
+                        unsafe sink.append(
+                            UnsafeBufferPointer(start: base.advanced(by: i + rule.tailOffset), count: tailCount)
+                        )
+                    }
+                    i += rule.lowerPattern.count
+                    matched = true
+                    break
+                }
+                if !matched {
                     sink.append(60)
                     i += 1
                 }

@@ -70,6 +70,7 @@ public enum HTMLSanitizer {
         "area base br col embed hr img input link meta source track wbr".split(separator: " ").map(String.init)
     )
     private static let urlAttributes: Set<String> = ["href", "src", "cite", "action", "formaction"]
+    private static let srcsetAttributes: Set<String> = ["srcset"]
 
     /// Sanitizes an HTML fragment string and returns mXSS-safe serialized HTML.
     public static func sanitize(_ html: String, policy: Policy = .standard) -> String {
@@ -124,6 +125,9 @@ public enum HTMLSanitizer {
                         if urlAttributes.contains(attrName), !isSafeURL(value, policy: policy) {
                             continue
                         }
+                        if srcsetAttributes.contains(attrName), !isSafeSrcset(value, policy: policy) {
+                            continue
+                        }
                         sink.append(32)  // ' '
                         appendString(attrName, into: &sink)
                         sink.append("=\"")
@@ -174,15 +178,20 @@ public enum HTMLSanitizer {
             cleaned.unicodeScalars.append(scalar)
         }
         guard !cleaned.isEmpty else { return true }
-        if cleaned.hasPrefix("#") || cleaned.hasPrefix("/") && !cleaned.hasPrefix("//") {
+        // Reject protocol-relative (`//`, `/\`, `\\`) and leading-backslash URLs (WHATWG URL normalizes `\` to `/`).
+        if cleaned.hasPrefix("\\") || cleaned.hasPrefix("//") || cleaned.hasPrefix("/\\") {
+            return false
+        }
+        if cleaned.hasPrefix("#") || cleaned.hasPrefix("/") {
             return true
         }
-        // Check whether a scheme precedes any '/', '?', or '#'.
+        // Check whether a scheme precedes any '/', '\', '?', or '#'.
         for (idx, ch) in cleaned.enumerated() {
-            if ch == "/" || ch == "?" || ch == "#" {
+            if ch == "/" || ch == "\\" || ch == "?" || ch == "#" {
                 return idx > 0  // relative path without scheme
             }
             if ch == ":" {
+                guard idx <= 256 else { return false }
                 let scheme = String(cleaned.prefix(idx)).lowercased()
                 if policy.allowedURLSchemes.contains(scheme) { return true }
                 if scheme == "data", policy.allowDataImages {
@@ -194,6 +203,56 @@ public enum HTMLSanitizer {
             }
         }
         return true
+    }
+
+    /// Validates every candidate URL in an HTML `srcset` attribute (WHATWG HTML5 §4.8.4.3.7).
+    /// Fails closed if any candidate has an unsafe scheme or malformed descriptor.
+    private static func isSafeSrcset(_ raw: String, policy: Policy) -> Bool {
+        let bytes = Array(raw.utf8)
+        var i = 0
+        let n = bytes.count
+        var sawCandidate = false
+
+        func isHTMLSpace(_ b: UInt8) -> Bool {
+            b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D
+        }
+
+        while i < n {
+            // Skip leading ASCII whitespace and empty comma separators.
+            while i < n, isHTMLSpace(bytes[i]) || bytes[i] == 0x2C { i += 1 }
+            if i >= n { break }
+
+            // Collect URL up to ASCII whitespace (or trailing comma without descriptor).
+            let urlStart = i
+            while i < n, !isHTMLSpace(bytes[i]) { i += 1 }
+            var urlEnd = i
+            // Trailing commas belong to separator list only when no descriptor follows.
+            var hadTrailingComma = false
+            while urlEnd > urlStart, bytes[urlEnd - 1] == 0x2C {
+                urlEnd -= 1
+                hadTrailingComma = true
+            }
+            let url = String(decoding: bytes[urlStart ..< urlEnd], as: UTF8.self)
+            guard !url.isEmpty, isSafeURL(url, policy: policy) else { return false }
+            sawCandidate = true
+
+            if hadTrailingComma { continue }
+
+            // Skip optional descriptor up to the next top-level comma (respecting parentheses per WHATWG §4.8.4.3.7).
+            var inParens = false
+            while i < n {
+                let b = bytes[i]
+                i += 1
+                if b == 0x28 {  // '('
+                    inParens = true
+                } else if b == 0x29 {  // ')'
+                    inParens = false
+                } else if b == 0x2C, !inParens {  // ','
+                    break
+                }
+            }
+        }
+        return sawCandidate
     }
 
     private static func appendString(_ string: String, into sink: inout ByteSink) {

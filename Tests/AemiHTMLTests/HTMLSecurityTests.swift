@@ -39,4 +39,23 @@ struct HTMLSecurityTests {
             #expect(HTMLSanitizer.sanitize(clean) == clean)
         }
     }
+
+    @Test("HTMLSanitizer validates srcset candidates and rejects backslash protocol-relative URLs")
+    func sanitizerBlocksSrcsetAndBackslashBypasses() {
+        let badSrcset = #"<img srcset="https://ok.example/a.png 1x, data:image/svg+xml,<svg onload=alert(1)> 2x">"#
+        let cleanSrcset = HTMLSanitizer.sanitize(badSrcset)
+        #expect(!cleanSrcset.contains("srcset="))
+        #expect(!cleanSrcset.lowercased().contains("data:"))
+
+        let jsSrcset = #"<source srcset="javascript:alert(1) 1x">"#
+        #expect(!HTMLSanitizer.sanitize(jsSrcset).contains("srcset="))
+
+        let goodSrcset = #"<img srcset="/img/a.png 1x, https://cdn.example/b.png 2x" alt="ok">"#
+        #expect(HTMLSanitizer.sanitize(goodSrcset).contains(#"srcset="/img/a.png 1x, https://cdn.example/b.png 2x""#))
+
+        for bypass in [#"/\evil.example/x"#, #"\\evil.example\x"#, #"//evil.example/x"#] {
+            let clean = HTMLSanitizer.sanitize(#"<a href="\#(bypass)">x</a>"#)
+            #expect(!clean.contains("href="), "Expected \(bypass) to be stripped, got: \(clean)")
+        }
+    }
 }

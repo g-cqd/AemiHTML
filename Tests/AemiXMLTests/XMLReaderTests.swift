@@ -172,4 +172,54 @@ struct XMLReaderTests {
             }
         }
     }
+
+    @Test func `transcodes ISO-8859-1 and Windows-1252 legacy encodings when opted in`() throws {
+        // Simulates French DGCCRF XML declared as ISO-8859-1 with accented bytes (é=0xE9, î=0xEE).
+        var latin1: [UInt8] = Array(
+            "<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone=\"yes\"?><pdv_liste><pdv id=\"1\"><adresse>8 Rue d'"
+                .utf8
+        )
+        // "Établissement" in ISO-8859-1
+        latin1.append(contentsOf: [0xC9, 0x74, 0x61, 0x62, 0x6C, 0x69, 0x73, 0x73, 0x65, 0x6D, 0x65, 0x6E, 0x74])
+        latin1.append(contentsOf: Array("</adresse><ville>".utf8))
+        // "Île-de-France" in ISO-8859-1
+        latin1.append(contentsOf: [0xCE, 0x6C, 0x65, 0x2D, 0x64, 0x65, 0x2D, 0x46, 0x72, 0x61, 0x6E, 0x63, 0x65])
+        latin1.append(contentsOf: Array("</ville></pdv></pdv_liste>".utf8))
+
+        // Strict default still refuses ISO-8859-1
+        #expect(throws: XMLError.self) {
+            _ = try XMLTree(parsing: latin1)
+        }
+
+        // With transcodesLegacyEncodings it parses accurately into UTF-8
+        let tree = try XMLTree(parsing: latin1, options: .init(transcodesLegacyEncodings: true))
+        let pdv = try #require(tree.elements(named: "pdv").first)
+        #expect(pdv.elements(named: "adresse").first?.text == "8 Rue d'Établissement")
+        #expect(pdv.elements(named: "ville").first?.text == "Île-de-France")
+
+        // Windows-1252 Euro sign (0x80) and right single quote (0x92)
+        var win1252: [UInt8] = Array("<?xml version=\"1.0\" encoding=\"windows-1252\"?><p>1.89".utf8)
+        win1252.append(contentsOf: [0x80, 0x20, 0x6C, 0x92, 0x65, 0x73, 0x73, 0x65, 0x6E, 0x63, 0x65])
+        win1252.append(contentsOf: Array("</p>".utf8))
+        let wTree = try XMLTree(parsing: win1252, options: .init(transcodesLegacyEncodings: true))
+        #expect(wTree.text == "1.89€ l\u{2019}essence")
+    }
+
+    @Test func `lenient mode recovers from real-world malformed XML feeds`() throws {
+        var messy: [UInt8] = Array(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><root><item id=\"1\" id=\"2\" unquoted=ok>AT&T &nbsp; ".utf8
+        )
+        messy.append(0x01)  // illegal XML 1.0 control byte
+        messy.append(0xE9)  // stray Latin-1 é inside UTF-8 stream
+        messy.append(contentsOf: Array(" ]]> <inner>text</item></root>".utf8))
+
+        let tree = try XMLTree(parsing: messy, options: .lenient)
+        let item = try #require(tree.elements(named: "item").first)
+        #expect(item[attribute: "id"] == "2")
+        #expect(item[attribute: "unquoted"] == "ok")
+        #expect(item.text.contains("AT&T"))
+        #expect(item.text.contains("&nbsp;"))
+        #expect(item.text.contains("é"))
+        #expect(item.elements(named: "inner").first?.text == "text")
+    }
 }

@@ -18,13 +18,36 @@ public struct XMLReader: Sendable {
         /// The most attributes an element may have.
         public var maximumAttributes: Int
         /// Skip a document type declaration instead of refusing it. Its declarations are not read: a reference to an
-        /// entity it declares is still an error.
+        /// entity it declares is still an error unless ``lenient`` is also enabled.
         public var skipsDoctype: Bool
+        /// Automatically transcode single-byte legacy encodings declared in the XML prolog (`ISO-8859-1`,
+        /// `ISO-8859-15`, `Windows-1252`, `US-ASCII`) to UTF-8.
+        public var transcodesLegacyEncodings: Bool
+        /// Lenient recovery mode for real-world government/open-data XML feeds: implies
+        /// ``transcodesLegacyEncodings`` and ``skipsDoctype``, sanitizes illegal control or stray non-UTF-8 bytes,
+        /// preserves bare `&` and undefined entities as literal text, accepts duplicate or unquoted attributes, and
+        /// recovers from mismatched/unclosed tags.
+        public var lenient: Bool
 
-        public init(maximumDepth: Int = 256, maximumAttributes: Int = 256, skipsDoctype: Bool = false) {
+        /// Preset tuned for messy real-world XML feeds (such as ISO-8859-1 government open data).
+        public static let lenient = Options(
+            skipsDoctype: true,
+            transcodesLegacyEncodings: true,
+            lenient: true
+        )
+
+        public init(
+            maximumDepth: Int = 256,
+            maximumAttributes: Int = 256,
+            skipsDoctype: Bool = false,
+            transcodesLegacyEncodings: Bool = false,
+            lenient: Bool = false
+        ) {
             self.maximumDepth = maximumDepth
             self.maximumAttributes = maximumAttributes
             self.skipsDoctype = skipsDoctype
+            self.transcodesLegacyEncodings = transcodesLegacyEncodings
+            self.lenient = lenient
         }
     }
 
@@ -35,24 +58,41 @@ public struct XMLReader: Sendable {
     var open: [ArraySlice<UInt8>] = []
     var sawRoot = false
     var validatedSource = false
-    /// The end of an empty-element tag just read, owed before the next event.
-    var pendingEnd: ArraySlice<UInt8>?
+    /// End-element names queued to emit before reading further markup (empty tags or lenient auto-closing).
+    var pendingEnds: [ArraySlice<UInt8>] = []
 
     /// A reader of `source`; a UTF-8 byte-order mark is skipped.
     public init(_ source: [UInt8], options: Options = Options()) {
-        self.source = source
         self.options = options
-        index = source.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+        let bomStart = source.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+        if options.transcodesLegacyEncodings || options.lenient,
+            let legacy = XMLEncoding.declaredLegacyEncoding(in: source, startIndex: bomStart)
+        {
+            self.source = XMLEncoding.transcodeToUTF8(
+                source,
+                from: legacy,
+                stripIllegalControls: options.lenient
+            )
+            self.index = bomStart
+        } else if options.lenient {
+            self.source = XMLEncoding.sanitizeLenientUTF8(source, startIndex: bomStart)
+            self.index = bomStart
+        } else {
+            self.source = source
+            self.index = bomStart
+        }
     }
 
     /// The next event, or nil at the end of a well-formed document.
     public mutating func next() throws(XMLError) -> XMLEvent? {
         if !validatedSource {
             validatedSource = true
-            try validateXML10Source()
+            if !options.lenient {
+                try validateXML10Source()
+            }
         }
-        if let name = pendingEnd {
-            pendingEnd = nil
+        if !pendingEnds.isEmpty {
+            let name = pendingEnds.removeFirst()
             return try close(name)
         }
         while index < source.count {
@@ -60,14 +100,20 @@ public struct XMLReader: Sendable {
                 let start = index
                 let text = try readText()
                 guard !open.isEmpty else {
-                    guard text.allSatisfy(Self.isSpace) else { throw XMLError(.textOutsideRoot, at: start) }
+                    if !options.lenient {
+                        guard text.allSatisfy(Self.isSpace) else { throw XMLError(.textOutsideRoot, at: start) }
+                    }
                     continue
                 }
                 return .text(text)
             }
             if let event = try readMarkup() { return event }
         }
-        guard sawRoot else { throw XMLError(.noRoot, at: index) }
+        if options.lenient, !open.isEmpty {
+            let name = open[open.count - 1]
+            return try close(name)
+        }
+        guard sawRoot || options.lenient else { throw XMLError(.noRoot, at: index) }
         guard open.isEmpty else {
             throw XMLError(.unclosedElement(String(decoding: open.last ?? [], as: UTF8.self)), at: index)
         }
@@ -90,7 +136,9 @@ public struct XMLReader: Sendable {
             return .cdata(text)
         }
         if matches("<!DOCTYPE") {
-            guard options.skipsDoctype, !sawRoot else { throw XMLError(.doctypeNotAllowed, at: start) }
+            guard options.skipsDoctype || options.lenient, !sawRoot || options.lenient else {
+                throw XMLError(.doctypeNotAllowed, at: start)
+            }
             try skipDoctype()
             return nil
         }
@@ -102,24 +150,33 @@ public struct XMLReader: Sendable {
         let start = index
         index += 1
         let name = try readName()
-        guard open.isEmpty ? !sawRoot : true else { throw XMLError(.secondRoot, at: start) }
+        guard open.isEmpty ? (!sawRoot || options.lenient) : true else { throw XMLError(.secondRoot, at: start) }
         guard open.count < options.maximumDepth else { throw XMLError(.tooDeep(options.maximumDepth), at: start) }
         var attributes: [XMLAttribute] = []
         while true {
             let spaced = skipSpaces()
-            guard index < source.count else { throw XMLError(.unterminated("start tag"), at: start) }
+            guard index < source.count else {
+                if options.lenient { break }
+                throw XMLError(.unterminated("start tag"), at: start)
+            }
             if source[index] == UInt8(ascii: ">") {
                 index += 1
                 break
             }
             if matches("/>") {
                 index += 2
-                pendingEnd = name
+                pendingEnds.append(name)
                 break
             }
-            guard spaced else { throw XMLError(.expected("white space between attributes"), at: index) }
+            guard spaced || options.lenient else {
+                throw XMLError(.expected("white space between attributes"), at: index)
+            }
             let attribute = try readAttribute()
-            guard !attributes.contains(where: { $0.name == attribute.name }) else {
+            if let existingIdx = attributes.firstIndex(where: { $0.name == attribute.name }) {
+                if options.lenient {
+                    attributes[existingIdx] = attribute
+                    continue
+                }
                 throw XMLError(.duplicateAttribute(String(decoding: attribute.name, as: UTF8.self)), at: index)
             }
             guard attributes.count < options.maximumAttributes else {
@@ -136,8 +193,23 @@ public struct XMLReader: Sendable {
         let name = try readName()
         try expect(UInt8(ascii: "="))
         skipSpaces()
-        guard index < source.count, source[index] == UInt8(ascii: "\"") || source[index] == UInt8(ascii: "'") else {
+        guard index < source.count else {
             throw XMLError(.expected("a quoted attribute value"), at: index)
+        }
+        if source[index] != UInt8(ascii: "\"") && source[index] != UInt8(ascii: "'") {
+            guard options.lenient else {
+                throw XMLError(.expected("a quoted attribute value"), at: index)
+            }
+            let start = index
+            while index < source.count,
+                !Self.isSpace(source[index]),
+                source[index] != UInt8(ascii: ">"),
+                !(source[index] == UInt8(ascii: "/") && index + 1 < source.count
+                    && source[index + 1] == UInt8(ascii: ">"))
+            {
+                index += 1
+            }
+            return XMLAttribute(name: name, value: try decode(source[start ..< index], at: start, attribute: true))
         }
         let quote = source[index]
         index += 1
@@ -145,22 +217,35 @@ public struct XMLReader: Sendable {
         guard let end = source[index...].firstIndex(of: quote) else {
             throw XMLError(.unterminated("attribute value"), at: start)
         }
-        if let lessThan = source[start ..< end].firstIndex(of: UInt8(ascii: "<")) {
+        if !options.lenient, let lessThan = source[start ..< end].firstIndex(of: UInt8(ascii: "<")) {
             throw XMLError(.expected("no < in an attribute value"), at: lessThan)
         }
         index = end + 1
         return XMLAttribute(name: name, value: try decode(source[start ..< end], at: start, attribute: true))
     }
 
-    private mutating func readEndTag() throws(XMLError) -> XMLEvent {
+    private mutating func readEndTag() throws(XMLError) -> XMLEvent? {
         let start = index
         index += 2
         let name = try readName()
         try expect(UInt8(ascii: ">"))
-        guard let innermost = open.last, innermost == name else {
+        if let innermost = open.last, innermost == name {
+            return try close(name)
+        }
+        guard options.lenient else {
             throw XMLError(.mismatchedEndTag(String(decoding: name, as: UTF8.self)), at: start)
         }
-        return try close(name)
+        // Lenient recovery: if an ancestor matches, queue intermediate closes; otherwise ignore stray end tag.
+        guard let matchIdx = open.lastIndex(where: { $0 == name }) else {
+            return nil
+        }
+        let toClose = open[matchIdx...].reversed()
+        var iterator = toClose.makeIterator()
+        guard let first = iterator.next() else { return nil }
+        while let nextName = iterator.next() {
+            pendingEnds.append(nextName)
+        }
+        return try close(first)
     }
 
     private mutating func close(_ name: ArraySlice<UInt8>) throws(XMLError) -> XMLEvent {
@@ -171,6 +256,12 @@ public struct XMLReader: Sendable {
     private mutating func readComment() throws(XMLError) -> XMLEvent {
         let start = index
         index += 4
+        if options.lenient {
+            guard let end = find("-->") else { throw XMLError(.unterminated("comment"), at: start) }
+            let text = source[index ..< end]
+            index = end + 3
+            return .comment(text)
+        }
         guard let end = find("--") else { throw XMLError(.unterminated("comment"), at: start) }
         guard end + 2 < source.count, source[end + 2] == UInt8(ascii: ">") else {
             throw XMLError(.expected("no -- inside a comment"), at: end)
@@ -190,18 +281,25 @@ public struct XMLReader: Sendable {
         guard target.count == 3, target.map({ $0 | 0x20 }).elementsEqual("xml".utf8) else {
             return .processingInstruction(target: target, data: data)
         }
-        guard start == 0 || (start == 3 && source.starts(with: [0xEF, 0xBB, 0xBF])), target.elementsEqual("xml".utf8)
+        guard
+            options.lenient
+                || ((start == 0 || (start == 3 && source.starts(with: [0xEF, 0xBB, 0xBF])))
+                    && target.elementsEqual("xml".utf8))
         else {
             throw XMLError(.misplacedDeclaration, at: start)
         }
-        if let version = Self.pseudoAttribute("version", in: data) {
+        if let version = Self.pseudoAttribute("version", in: data), !options.lenient {
             guard version.elementsEqual("1.0".utf8) else {
                 throw XMLError(.expected("XML version 1.0"), at: start)
             }
         }
         if let encoding = Self.pseudoAttribute("encoding", in: data) {
             let name = encoding.map { $0 | 0x20 }
-            guard name.elementsEqual("utf-8".utf8) || name.elementsEqual("utf8".utf8) else {
+            let isUTF8 = name.elementsEqual("utf-8".utf8) || name.elementsEqual("utf8".utf8)
+            let isAllowedLegacy =
+                (options.transcodesLegacyEncodings || options.lenient)
+                && XMLEncoding.legacyEncoding(named: encoding) != nil
+            guard isUTF8 || isAllowedLegacy else {
                 throw XMLError(.unsupportedEncoding(String(decoding: encoding, as: UTF8.self)), at: start)
             }
         }

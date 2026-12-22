@@ -19,9 +19,21 @@ extension XMLReader {
             switch byte {
                 case UInt8(ascii: "&"):
                     guard let semicolon = raw[position...].firstIndex(of: UInt8(ascii: ";")) else {
+                        if options.lenient {
+                            text.append(byte)
+                            position += 1
+                            continue
+                        }
                         throw XMLError(.unterminated("reference"), at: position)
                     }
-                    try Self.appendReference(raw[(position + 1) ..< semicolon], to: &text, at: position)
+                    let refSlice = raw[(position + 1) ..< semicolon]
+                    if options.lenient {
+                        if !Self.tryAppendReference(refSlice, to: &text) {
+                            text.append(contentsOf: raw[position ... semicolon])
+                        }
+                    } else {
+                        try Self.appendReference(refSlice, to: &text, at: position)
+                    }
                     position = semicolon + 1
                     continue
                 case 0x0D:
@@ -30,7 +42,7 @@ extension XMLReader {
                 case 0x0A, 0x09:
                     text.append(attribute ? 0x20 : byte)
                 case UInt8(ascii: ">")
-                where !attribute && position >= raw.startIndex + 2
+                where !options.lenient && !attribute && position >= raw.startIndex + 2
                     && raw[position - 2] == UInt8(ascii: "]") && raw[position - 1] == UInt8(ascii: "]"):
                     throw XMLError(.expected("no ]]> in text"), at: position - 2)
                 default:
@@ -44,6 +56,13 @@ extension XMLReader {
     static func appendReference(_ name: ArraySlice<UInt8>, to text: inout [UInt8], at offset: Int)
         throws(XMLError)
     {
+        if !tryAppendReference(name, to: &text) {
+            throw XMLError(.undefinedEntity(String(decoding: name, as: UTF8.self)), at: offset)
+        }
+    }
+
+    @discardableResult
+    static func tryAppendReference(_ name: ArraySlice<UInt8>, to text: inout [UInt8]) -> Bool {
         switch String(decoding: name, as: UTF8.self) {
             case "lt": text.append(UInt8(ascii: "<"))
             case "gt": text.append(UInt8(ascii: ">"))
@@ -52,10 +71,11 @@ extension XMLReader {
             case "quot": text.append(UInt8(ascii: "\""))
             default:
                 guard name.first == UInt8(ascii: "#"), let scalar = characterReference(name.dropFirst()) else {
-                    throw XMLError(.undefinedEntity(String(decoding: name, as: UTF8.self)), at: offset)
+                    return false
                 }
                 text.append(contentsOf: String(Character(scalar)).utf8)
         }
+        return true
     }
 
     /// The character `&#…;` names, when it is one XML allows.

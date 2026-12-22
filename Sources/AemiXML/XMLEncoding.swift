@@ -165,50 +165,27 @@ enum XMLEncoding {
         }
     }
 
+    private static let iso8859_15Overrides: [UInt8: UInt32] = [
+        0xA4: 0x20AC, 0xA6: 0x0160, 0xA8: 0x0161, 0xB4: 0x017D,
+        0xB8: 0x017E, 0xBC: 0x0152, 0xBD: 0x0153, 0xBE: 0x0178
+    ]
+
+    /// Windows-1252 C1 range (`0x80...0x9F`) encoded as a 32-scalar lookup string (NUL = identity).
+    private static let windows1252C1Scalars: [Unicode.Scalar] = Array(
+        ("\u{20AC}\u{0000}\u{201A}\u{0192}\u{201E}\u{2026}\u{2020}\u{2021}"
+            + "\u{02C6}\u{2030}\u{0160}\u{2039}\u{0152}\u{0000}\u{017D}\u{0000}"
+            + "\u{0000}\u{2018}\u{2019}\u{201C}\u{201D}\u{2022}\u{2013}\u{2014}"
+            + "\u{02DC}\u{2122}\u{0161}\u{203A}\u{0153}\u{0000}\u{017E}\u{0178}")
+            .unicodeScalars
+    )
+
     private static func iso8859_15Scalar(_ b: UInt8) -> UInt32 {
-        switch b {
-            case 0xA4: return 0x20AC  // €
-            case 0xA6: return 0x0160  // Š
-            case 0xA8: return 0x0161  // š
-            case 0xB4: return 0x017D  // Ž
-            case 0xB8: return 0x017E  // ž
-            case 0xBC: return 0x0152  // Œ
-            case 0xBD: return 0x0153  // œ
-            case 0xBE: return 0x0178  // Ÿ
-            default: return UInt32(b)
-        }
+        iso8859_15Overrides[b] ?? UInt32(b)
     }
 
     private static func windows1252Scalar(_ b: UInt8) -> UInt32 {
-        switch b {
-            case 0x80: return 0x20AC  // €
-            case 0x82: return 0x201A  // ‚
-            case 0x83: return 0x0192  // ƒ
-            case 0x84: return 0x201E  // „
-            case 0x85: return 0x2026  // …
-            case 0x86: return 0x2020  // †
-            case 0x87: return 0x2021  // ‡
-            case 0x88: return 0x02C6  // ˆ
-            case 0x89: return 0x2030  // ‰
-            case 0x8A: return 0x0160  // Š
-            case 0x8B: return 0x2039  // ‹
-            case 0x8C: return 0x0152  // Œ
-            case 0x8E: return 0x017D  // Ž
-            case 0x91: return 0x2018  // ‘
-            case 0x92: return 0x2019  // ’
-            case 0x93: return 0x201C  // “
-            case 0x94: return 0x201D  // ”
-            case 0x95: return 0x2022  // •
-            case 0x96: return 0x2013  // –
-            case 0x97: return 0x2014  // —
-            case 0x98: return 0x02DC  // ˜
-            case 0x99: return 0x2122  // ™
-            case 0x9A: return 0x0161  // š
-            case 0x9B: return 0x203A  // ›
-            case 0x9C: return 0x0153  // œ
-            case 0x9E: return 0x017E  // ž
-            case 0x9F: return 0x0178  // Ÿ
-            default: return UInt32(b)
-        }
+        guard b >= 0x80, b <= 0x9F else { return UInt32(b) }
+        let mapped = windows1252C1Scalars[Int(b - 0x80)].value
+        return mapped == 0 ? UInt32(b) : mapped
     }
 }
